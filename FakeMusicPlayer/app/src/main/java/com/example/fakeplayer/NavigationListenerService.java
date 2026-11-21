@@ -6,8 +6,8 @@ import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
 /**
- * Listens for Google Maps turn-by-turn navigation notifications and updates
- * FakePlayer's track title so MediaSession metadata displays live directions.
+ * Listens for Google Maps turn-by-turn navigation notifications and passes
+ * the raw notification text to FakePlayer for formatting based on the active mode.
  */
 public class NavigationListenerService extends NotificationListenerService {
 
@@ -15,8 +15,15 @@ public class NavigationListenerService extends NotificationListenerService {
     private static final String MAPS_LITE_PACKAGE = "com.google.android.apps.mapslite";
 
     @Override
+    public void onCreate() {
+        super.onCreate();
+        FakePlayer.get().initPrefs(this);
+    }
+
+    @Override
     public void onListenerConnected() {
         super.onListenerConnected();
+        FakePlayer.get().initPrefs(this);
         try {
             StatusBarNotification[] active = getActiveNotifications();
             if (active != null) {
@@ -39,7 +46,7 @@ public class NavigationListenerService extends NotificationListenerService {
         Notification n = sbn.getNotification();
         if (n != null && (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
 
-        FakePlayer.get().updateTitle("Hello World");
+        FakePlayer.get().clearNavigation();
     }
 
     private void handleNotification(StatusBarNotification sbn) {
@@ -52,19 +59,12 @@ public class NavigationListenerService extends NotificationListenerService {
         Bundle extras = notification.extras;
         String title = getExtraString(extras, Notification.EXTRA_TITLE);
         String text = getExtraString(extras, Notification.EXTRA_TEXT);
+        String bigText = getExtraString(extras, Notification.EXTRA_BIG_TEXT);
 
-        if (title == null || title.isEmpty()) {
-            title = getExtraString(extras, Notification.EXTRA_BIG_TEXT);
-        }
-        if (title == null || title.isEmpty()) {
-            title = text;
-        } else if (title.length() <= 12 && text != null && !text.isEmpty()) {
-            // If title is only a short distance (e.g. "200 m"), include the turn instruction.
-            title = title + " · " + text;
-        }
-
-        if (title != null && !title.isEmpty()) {
-            FakePlayer.get().updateTitle(title);
+        if ((title != null && !title.isEmpty())
+                || (text != null && !text.isEmpty())
+                || (bigText != null && !bigText.isEmpty())) {
+            FakePlayer.get().onNavigationNotification(title, text, bigText);
         }
     }
 
@@ -74,6 +74,6 @@ public class NavigationListenerService extends NotificationListenerService {
 
     private static String getExtraString(Bundle extras, String key) {
         CharSequence cs = extras.getCharSequence(key);
-        return cs == null ? null : cs.toString().trim();
+        return cs == null ? null : cs.toString();
     }
 }

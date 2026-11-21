@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -21,13 +22,15 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
 
     private TextView title, artist, album, elapsed, total;
     private SeekBar seek;
-    private Button playBtn;
+    private Button playBtn, mode1Btn, mode2Btn, mode3Btn;
     private boolean dragging = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+
+        FakePlayer.get().initPrefs(this);
 
         // Android 13+ will not show any notification without this permission.
         if (Build.VERSION.SDK_INT >= 33
@@ -49,6 +52,9 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
         total = findViewById(R.id.total);
         seek = findViewById(R.id.seek);
         playBtn = findViewById(R.id.play);
+        mode1Btn = findViewById(R.id.mode1);
+        mode2Btn = findViewById(R.id.mode2);
+        mode3Btn = findViewById(R.id.mode3);
 
         final FakePlayer p = FakePlayer.get();
 
@@ -61,6 +67,19 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
         });
         findViewById(R.id.next).setOnClickListener(v -> p.next());
         findViewById(R.id.prev).setOnClickListener(v -> p.previous());
+
+        mode1Btn.setOnClickListener(v -> {
+            p.setMode(this, FakePlayer.MODE_1_ATHER);
+            updateModeButtons();
+        });
+        mode2Btn.setOnClickListener(v -> {
+            p.setMode(this, FakePlayer.MODE_2_CLEAN);
+            updateModeButtons();
+        });
+        mode3Btn.setOnClickListener(v -> {
+            p.setMode(this, FakePlayer.MODE_3_RAW);
+            updateModeButtons();
+        });
 
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
@@ -75,6 +94,8 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
                 p.seekTo(bar.getProgress() * 1000);
             }
         });
+
+        updateModeButtons();
     }
 
     @Override
@@ -99,7 +120,8 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
         album.setText(t.album);
         total.setText(format(t.durationSec));
         seek.setMax(t.durationSec);
-        playBtn.setText(p.isPlaying() ? "\u23F8" : "\u25B6");
+        playBtn.setText(p.isPlaying() ? "\\u23F8" : "\\u25B6");
+        updateModeButtons();
         onProgress();
     }
 
@@ -109,6 +131,19 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
         int sec = FakePlayer.get().getPositionMs() / 1000;
         seek.setProgress(sec);
         elapsed.setText(format(sec));
+    }
+
+    private void updateModeButtons() {
+        int currentMode = FakePlayer.get().getMode();
+        styleModeButton(mode1Btn, "Mode 1", currentMode == FakePlayer.MODE_1_ATHER);
+        styleModeButton(mode2Btn, "Mode 2", currentMode == FakePlayer.MODE_2_CLEAN);
+        styleModeButton(mode3Btn, "Mode 3", currentMode == FakePlayer.MODE_3_RAW);
+    }
+
+    private static void styleModeButton(Button btn, String label, boolean active) {
+        btn.setText(active ? "[" + label + "]" : label);
+        btn.setTypeface(null, active ? Typeface.BOLD : Typeface.NORMAL);
+        btn.setAlpha(active ? 1.0f : 0.65f);
     }
 
     private boolean isNotificationListenerEnabled() {
