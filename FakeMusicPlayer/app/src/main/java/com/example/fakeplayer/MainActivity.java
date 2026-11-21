@@ -120,7 +120,7 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
         album.setText(t.album);
         total.setText(format(t.durationSec));
         seek.setMax(t.durationSec);
-        playBtn.setText(p.isPlaying() ? "\\u23F8" : "\\u25B6");
+        playBtn.setText(p.isPlaying() ? "\u23F8" : "\u25B6");
         updateModeButtons();
         onProgress();
     }
