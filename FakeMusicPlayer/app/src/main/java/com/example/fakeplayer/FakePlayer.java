@@ -14,12 +14,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
  */
 public final class FakePlayer {
 
-    public static final int MODE_1_ATHER = 1;
+    public static final int MODE_1_SMART = 1;
     public static final int MODE_2_CLEAN = 2;
-    public static final int MODE_3_RAW = 3;
+    public static final int MODE_3_EXACT = 3;
 
     private static final String PREFS_NAME = "fake_player_prefs";
     private static final String KEY_MODE = "display_mode";
+    private static final long MODE_BANNER_DURATION_MS = 1500L;
 
     public interface Listener {
         /** Play/pause, track change or seek. */
@@ -43,13 +44,23 @@ public final class FakePlayer {
     private int positionMs = 0;
     private boolean playing = false;
 
-    private int mode = MODE_1_ATHER;
+    private int mode = MODE_1_SMART;
     private boolean prefsLoaded = false;
+    private Context appContext = null;
 
     private boolean hasActiveNav = false;
     private String lastRawTitle = "";
     private String lastRawText = "";
     private String lastRawBigText = "";
+
+    private boolean showingModeBanner = false;
+    private final Runnable hideModeBannerRunnable = new Runnable() {
+        @Override
+        public void run() {
+            showingModeBanner = false;
+            fireState();
+        }
+    };
 
     private final Runnable ticker = new Runnable() {
         @Override
@@ -72,18 +83,20 @@ public final class FakePlayer {
     };
 
     private FakePlayer() {
-        playlist.add(new FakeTrack("Hello World", "Fake Artist", "Fake Album", 185));
+        playlist.add(new FakeTrack("Hello World", "Scooty Nav", "Live Directions", 185));
         playlist.add(new FakeTrack("Second Fake Song", "Imaginary Band", "Not Real Vol. 2", 212));
         playlist.add(new FakeTrack("Third Fake Song", "Nobody", "Not Real Vol. 3", 164));
     }
 
     public void initPrefs(Context context) {
-        if (prefsLoaded || context == null) return;
+        if (context == null) return;
+        appContext = context.getApplicationContext();
+        if (prefsLoaded) return;
         prefsLoaded = true;
-        int saved = context.getApplicationContext()
+        int saved = appContext
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getInt(KEY_MODE, MODE_1_ATHER);
-        if (saved == MODE_1_ATHER || saved == MODE_2_CLEAN || saved == MODE_3_RAW) {
+                .getInt(KEY_MODE, MODE_1_SMART);
+        if (saved == MODE_1_SMART || saved == MODE_2_CLEAN || saved == MODE_3_EXACT) {
             mode = saved;
         }
     }
@@ -92,28 +105,61 @@ public final class FakePlayer {
         return mode;
     }
 
+    /** Human-readable name for UI display. */
+    public static String getModeDisplayName(int m) {
+        if (m == MODE_1_SMART) return "Mode 1: Smart Dash";
+        if (m == MODE_2_CLEAN) return "Mode 2: Clean Text";
+        return "Mode 3: Exact Maps";
+    }
+
+    /** Short uppercase banner shown on scooter segment display for 1.5s on mode change. */
+    public static String getModeBannerText(int m) {
+        if (m == MODE_1_SMART) return "MODE1 SMART";
+        if (m == MODE_2_CLEAN) return "MODE2 CLEAN";
+        return "MODE3 EXACT";
+    }
+
+    public boolean isShowingModeBanner() {
+        return showingModeBanner;
+    }
+
     public void setMode(Context context, int newMode) {
-        if (newMode != MODE_1_ATHER && newMode != MODE_2_CLEAN && newMode != MODE_3_RAW) return;
-        mode = newMode;
+        if (newMode != MODE_1_SMART && newMode != MODE_2_CLEAN && newMode != MODE_3_EXACT) return;
         if (context != null) {
+            appContext = context.getApplicationContext();
+        }
+        mode = newMode;
+        if (appContext != null) {
             prefsLoaded = true;
-            context.getApplicationContext()
-                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                     .edit()
                     .putInt(KEY_MODE, mode)
                     .apply();
         }
+
+        // Update the underlying track title for the new mode
         if (hasActiveNav) {
-            applyFormattedNavigationTitle();
-        } else {
-            fireState();
+            applyFormattedNavigationTitle(false);
         }
+
+        // Temporarily show the mode name for 1.5 seconds, then revert to regular direction
+        showingModeBanner = true;
+        handler.removeCallbacks(hideModeBannerRunnable);
+        handler.postDelayed(hideModeBannerRunnable, MODE_BANNER_DURATION_MS);
+        fireState();
     }
 
     public void addListener(Listener l) { listeners.add(l); }
     public void removeListener(Listener l) { listeners.remove(l); }
 
-    public FakeTrack current() { return playlist.get(index); }
+    public FakeTrack current() {
+        FakeTrack base = playlist.get(index);
+        if (showingModeBanner) {
+            return new FakeTrack(getModeBannerText(mode), base.artist, base.album, base.durationSec);
+        }
+        return base;
+    }
+
     public boolean isPlaying() { return playing; }
     public int getPositionMs() { return positionMs; }
 
@@ -123,7 +169,7 @@ public final class FakePlayer {
         lastRawText = rawText == null ? "" : rawText;
         lastRawBigText = rawBigText == null ? "" : rawBigText;
         hasActiveNav = true;
-        applyFormattedNavigationTitle();
+        applyFormattedNavigationTitle(true);
     }
 
     /** Clears active navigation when Google Maps notification is dismissed. */
@@ -135,9 +181,9 @@ public final class FakePlayer {
         updateTitle("Hello World");
     }
 
-    private void applyFormattedNavigationTitle() {
+    private void applyFormattedNavigationTitle(boolean notifyListeners) {
         String formatted;
-        if (mode == MODE_1_ATHER) {
+        if (mode == MODE_1_SMART) {
             formatted = formatMode1(lastRawTitle, lastRawText, lastRawBigText);
         } else if (mode == MODE_2_CLEAN) {
             formatted = formatMode2(lastRawTitle, lastRawText, lastRawBigText);
@@ -145,11 +191,13 @@ public final class FakePlayer {
             formatted = formatMode3(lastRawTitle, lastRawText, lastRawBigText);
         }
         if (formatted != null && !formatted.trim().isEmpty()) {
-            updateTitle(formatted);
+            updateTitleInternal(formatted, notifyListeners);
+        } else if (notifyListeners) {
+            fireState();
         }
     }
 
-    /** Mode 1: Ather dashboard parser via NavParser. */
+    /** Mode 1 (Smart Dash): Ather segment-display parser via NavParser. */
     private static String formatMode1(String title, String text, String bigText) {
         String effectiveText = (text != null && !text.isEmpty()) ? text : bigText;
         String cleanTitle = normalizeSpaces(title);
@@ -158,7 +206,7 @@ public final class FakePlayer {
     }
 
     /**
-     * Mode 2:
+     * Mode 2 (Clean Text):
      * - Replace '.' with '-'
      * - Strip special symbols (allow only letters, digits, '-', and space)
      * - Collapse multiple spaces into a single space
@@ -183,7 +231,7 @@ public final class FakePlayer {
         return s;
     }
 
-    /** Mode 3: Exact notification text from Google Maps without adding or removing anything. */
+    /** Mode 3 (Exact Maps): Exact notification text from Google Maps without adding or removing anything. */
     private static String formatMode3(String title, String text, String bigText) {
         String effectiveText = (text != null && !text.isEmpty()) ? text : bigText;
         if (title == null || title.isEmpty()) {
@@ -197,21 +245,30 @@ public final class FakePlayer {
 
     private static String normalizeSpaces(String s) {
         if (s == null) return "";
-        return s.replace('\u00A0', ' ').replace('\u202F', ' ');
+        return s.replace(' ', ' ').replace(' ', ' ');
     }
 
     /** Replaces the default track title with live Google Maps navigation text. */
     public void updateTitle(String newTitle) {
+        updateTitleInternal(newTitle, true);
+    }
+
+    private void updateTitleInternal(String newTitle, boolean notifyListeners) {
         if (newTitle == null || newTitle.trim().isEmpty()) return;
         FakeTrack first = playlist.get(0);
-        String value = (mode == MODE_3_RAW && hasActiveNav) ? newTitle : newTitle.trim();
-        if (index == 0 && value.equals(first.title)) return;
+        String value = (mode == MODE_3_EXACT && hasActiveNav) ? newTitle : newTitle.trim();
+        if (index == 0 && value.equals(first.title)) {
+            if (notifyListeners) fireState();
+            return;
+        }
         playlist.set(0, new FakeTrack(value, first.artist, first.album, first.durationSec));
         if (index != 0) {
             index = 0;
             positionMs = 0;
         }
-        fireState();
+        if (notifyListeners) {
+            fireState();
+        }
     }
 
     public void play() {
@@ -233,17 +290,16 @@ public final class FakePlayer {
         if (playing) pause(); else play();
     }
 
+    /** Next button cycles forward through Modes 1 -> 2 -> 3 -> 1. */
     public void next() {
-        changeTrack(index + 1);
+        int nextMode = (mode % 3) + 1;
+        setMode(appContext, nextMode);
     }
 
+    /** Previous button cycles backward through Modes 1 -> 3 -> 2 -> 1. */
     public void previous() {
-        if (positionMs > 3000) {          // like real players: restart first
-            positionMs = 0;
-            fireState();
-        } else {
-            changeTrack(index - 1);
-        }
+        int prevMode = (mode == 1) ? 3 : (mode - 1);
+        setMode(appContext, prevMode);
     }
 
     public void seekTo(int ms) {

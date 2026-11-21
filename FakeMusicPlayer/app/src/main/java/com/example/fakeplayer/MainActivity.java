@@ -5,25 +5,29 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.TextUtils;
+import android.view.View;
 import android.widget.Button;
-import android.widget.SeekBar;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.util.Locale;
-
-/** UI for the fake MP3 player. All state lives in FakePlayer. */
+/** UI for the Scooty Navigation Bridge. All state lives in FakePlayer. */
 public class MainActivity extends Activity implements FakePlayer.Listener {
 
-    private TextView title, artist, album, elapsed, total;
-    private SeekBar seek;
-    private Button playBtn, mode1Btn, mode2Btn, mode3Btn;
-    private boolean dragging = false;
+    private static final int REQ_POST_NOTIFICATIONS = 101;
+    private static final String MAPS_PACKAGE = "com.google.android.apps.maps";
+    private static final String MAPS_LITE_PACKAGE = "com.google.android.apps.mapslite";
+
+    private TextView title, artist, album, statusBadge, activeModeLabel, bannerHint;
+    private TextView mode1Title, mode2Title, mode3Title;
+    private Button playBtn, btnPermListener, btnPermNotifications, btnPermBattery;
+    private LinearLayout permissionsCard, mode1Card, mode2Card, mode3Card;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -32,70 +36,94 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
 
         FakePlayer.get().initPrefs(this);
 
-        // Android 13+ will not show any notification without this permission.
-        if (Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
-        }
-
-        // Prompt for Notification Listener access so Google Maps directions can be read.
-        if (!isNotificationListenerEnabled()) {
-            Toast.makeText(this, "Enable Notification Access for Fake Player to read Google Maps directions", Toast.LENGTH_LONG).show();
-            startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-        }
-
         title = findViewById(R.id.title);
         artist = findViewById(R.id.artist);
         album = findViewById(R.id.album);
-        elapsed = findViewById(R.id.elapsed);
-        total = findViewById(R.id.total);
-        seek = findViewById(R.id.seek);
+        statusBadge = findViewById(R.id.status_badge);
+        activeModeLabel = findViewById(R.id.active_mode_label);
+        bannerHint = findViewById(R.id.banner_hint);
         playBtn = findViewById(R.id.play);
-        mode1Btn = findViewById(R.id.mode1);
-        mode2Btn = findViewById(R.id.mode2);
-        mode3Btn = findViewById(R.id.mode3);
+
+        permissionsCard = findViewById(R.id.permissions_card);
+        btnPermListener = findViewById(R.id.btn_perm_listener);
+        btnPermNotifications = findViewById(R.id.btn_perm_notifications);
+        btnPermBattery = findViewById(R.id.btn_perm_battery);
+
+        mode1Card = findViewById(R.id.mode1);
+        mode2Card = findViewById(R.id.mode2);
+        mode3Card = findViewById(R.id.mode3);
+        mode1Title = findViewById(R.id.mode1_title);
+        mode2Title = findViewById(R.id.mode2_title);
+        mode3Title = findViewById(R.id.mode3_title);
 
         final FakePlayer p = FakePlayer.get();
 
+        // Permission action buttons
+        btnPermListener.setOnClickListener(v -> {
+            startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+        });
+
+        btnPermNotifications.setOnClickListener(v -> {
+            if (Build.VERSION.SDK_INT >= 33) {
+                if (shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_POST_NOTIFICATIONS);
+                } else {
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_POST_NOTIFICATIONS);
+                }
+            }
+        });
+
+        btnPermBattery.setOnClickListener(v -> {
+            try {
+                Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                intent.setData(Uri.parse("package:" + getPackageName()));
+                startActivity(intent);
+            } catch (Exception e) {
+                startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+            }
+        });
+
+        // Bridge Start / Stop + Next / Prev Mode controls
         playBtn.setOnClickListener(v -> {
             p.toggle();
             if (p.isPlaying()) {
-                // Starts the foreground service that shows the notification card.
                 startForegroundService(new Intent(this, PlayerService.class));
             }
         });
         findViewById(R.id.next).setOnClickListener(v -> p.next());
         findViewById(R.id.prev).setOnClickListener(v -> p.previous());
 
-        mode1Btn.setOnClickListener(v -> {
-            p.setMode(this, FakePlayer.MODE_1_ATHER);
-            updateModeButtons();
-        });
-        mode2Btn.setOnClickListener(v -> {
-            p.setMode(this, FakePlayer.MODE_2_CLEAN);
-            updateModeButtons();
-        });
-        mode3Btn.setOnClickListener(v -> {
-            p.setMode(this, FakePlayer.MODE_3_RAW);
-            updateModeButtons();
-        });
+        // Direct Google Maps launch button
+        findViewById(R.id.btn_open_maps).setOnClickListener(v -> openGoogleMaps());
 
-        seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                if (fromUser) elapsed.setText(format(progress));
-            }
-            @Override
-            public void onStartTrackingTouch(SeekBar bar) { dragging = true; }
-            @Override
-            public void onStopTrackingTouch(SeekBar bar) {
-                dragging = false;
-                p.seekTo(bar.getProgress() * 1000);
-            }
-        });
+        // Direct Mode cards
+        mode1Card.setOnClickListener(v -> p.setMode(this, FakePlayer.MODE_1_SMART));
+        mode2Card.setOnClickListener(v -> p.setMode(this, FakePlayer.MODE_2_CLEAN));
+        mode3Card.setOnClickListener(v -> p.setMode(this, FakePlayer.MODE_3_EXACT));
 
-        updateModeButtons();
+        refreshPermissionButtons();
+        updateModeCards();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refreshPermissionButtons();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_POST_NOTIFICATIONS) {
+            refreshPermissionButtons();
+            if (Build.VERSION.SDK_INT >= 33
+                    && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    && !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+                Intent intent = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                startActivity(intent);
+            }
+        }
     }
 
     @Override
@@ -115,35 +143,63 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
     public void onStateChanged() {
         FakePlayer p = FakePlayer.get();
         FakeTrack t = p.current();
+        boolean playing = p.isPlaying();
+
         title.setText(t.title);
         artist.setText(t.artist);
         album.setText(t.album);
-        total.setText(format(t.durationSec));
-        seek.setMax(t.durationSec);
-        playBtn.setText(p.isPlaying() ? "\u23F8" : "\u25B6");
-        updateModeButtons();
-        onProgress();
+
+        bannerHint.setVisibility(p.isShowingModeBanner() ? View.VISIBLE : View.GONE);
+
+        if (playing) {
+            playBtn.setText("Stop Bridge");
+            playBtn.setBackgroundResource(R.drawable.bg_btn_stop);
+            statusBadge.setText("LIVE");
+            statusBadge.setTextColor(0xFF34D399);
+            statusBadge.setBackgroundResource(R.drawable.bg_badge_active);
+        } else {
+            playBtn.setText("Start Bridge");
+            playBtn.setBackgroundResource(R.drawable.bg_btn_primary);
+            statusBadge.setText("STOPPED");
+            statusBadge.setTextColor(0xFFCBD5E1);
+            statusBadge.setBackgroundResource(R.drawable.bg_badge_idle);
+        }
+
+        updateModeCards();
     }
 
     @Override
     public void onProgress() {
-        if (dragging) return;
-        int sec = FakePlayer.get().getPositionMs() / 1000;
-        seek.setProgress(sec);
-        elapsed.setText(format(sec));
+        // Seek bar removed from home UI.
     }
 
-    private void updateModeButtons() {
+    private void updateModeCards() {
         int currentMode = FakePlayer.get().getMode();
-        styleModeButton(mode1Btn, "Mode 1", currentMode == FakePlayer.MODE_1_ATHER);
-        styleModeButton(mode2Btn, "Mode 2", currentMode == FakePlayer.MODE_2_CLEAN);
-        styleModeButton(mode3Btn, "Mode 3", currentMode == FakePlayer.MODE_3_RAW);
+        activeModeLabel.setText(FakePlayer.getModeDisplayName(currentMode));
+
+        styleModeCard(mode1Card, mode1Title, "Mode 1: Smart Dash", currentMode == FakePlayer.MODE_1_SMART);
+        styleModeCard(mode2Card, mode2Title, "Mode 2: Clean Text", currentMode == FakePlayer.MODE_2_CLEAN);
+        styleModeCard(mode3Card, mode3Title, "Mode 3: Exact Maps", currentMode == FakePlayer.MODE_3_EXACT);
     }
 
-    private static void styleModeButton(Button btn, String label, boolean active) {
-        btn.setText(active ? "[" + label + "]" : label);
-        btn.setTypeface(null, active ? Typeface.BOLD : Typeface.NORMAL);
-        btn.setAlpha(active ? 1.0f : 0.65f);
+    private static void styleModeCard(LinearLayout card, TextView labelView, String baseLabel, boolean active) {
+        card.setBackgroundResource(active ? R.drawable.bg_mode_active : R.drawable.bg_mode_inactive);
+        labelView.setText(active ? baseLabel + "  ✓" : baseLabel);
+        labelView.setTextColor(active ? 0xFF34D399 : 0xFFF8FAFC);
+    }
+
+    private void refreshPermissionButtons() {
+        boolean hasListener = isNotificationListenerEnabled();
+        boolean hasPostNotif = Build.VERSION.SDK_INT < 33
+                || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+        boolean hasBattery = isIgnoringBatteryOptimizations();
+
+        btnPermListener.setVisibility(hasListener ? View.GONE : View.VISIBLE);
+        btnPermNotifications.setVisibility(hasPostNotif ? View.GONE : View.VISIBLE);
+        btnPermBattery.setVisibility(hasBattery ? View.GONE : View.VISIBLE);
+
+        boolean allGranted = hasListener && hasPostNotif && hasBattery;
+        permissionsCard.setVisibility(allGranted ? View.GONE : View.VISIBLE);
     }
 
     private boolean isNotificationListenerEnabled() {
@@ -159,7 +215,26 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
         return false;
     }
 
-    private static String format(int totalSec) {
-        return String.format(Locale.US, "%d:%02d", totalSec / 60, totalSec % 60);
+    private boolean isIgnoringBatteryOptimizations() {
+        PowerManager pm = getSystemService(PowerManager.class);
+        return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+    }
+
+    private void openGoogleMaps() {
+        PackageManager pm = getPackageManager();
+        Intent launch = pm.getLaunchIntentForPackage(MAPS_PACKAGE);
+        if (launch == null) {
+            launch = pm.getLaunchIntentForPackage(MAPS_LITE_PACKAGE);
+        }
+        if (launch != null) {
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(launch);
+        } else {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://maps.google.com")));
+            } catch (Exception e) {
+                Toast.makeText(this, "Google Maps is not installed", Toast.LENGTH_SHORT).show();
+            }
+        }
     }
 }
