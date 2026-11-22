@@ -35,6 +35,7 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
         setContentView(R.layout.activity_main);
 
         FakePlayer.get().initPrefs(this);
+        AnalyticsTracker.trackAppOpen(this);
 
         title = findViewById(R.id.title);
         artist = findViewById(R.id.artist);
@@ -84,9 +85,16 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
         });
 
         // Bridge Start / Stop + Next / Prev Mode controls
+        // playBtn.setOnClickListener(v -> {
+        //     p.toggle();
+        //     if (p.isPlaying()) {
+        //         startForegroundService(new Intent(this, PlayerService.class));
+        //     }
+        // });
         playBtn.setOnClickListener(v -> {
             p.toggle();
             if (p.isPlaying()) {
+                AnalyticsTracker.trackEvent(this, "bridge_started");
                 startForegroundService(new Intent(this, PlayerService.class));
             }
         });
