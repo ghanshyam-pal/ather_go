@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Scooty Nav Bridge</string>
+    <string name="app_name">Ather Go</string>
     <string name="instructions_title">Instructions</string>
     <string name="instructions_body">1. Grant all required permissions shown above.\n2. Connect your phone to your scooty via Bluetooth.\n3. Tap Start Bridge, then tap Open Google Maps and start navigation.\n4. Press Next / Previous on your scooty handlebar or app to switch display modes (mode name shows for 1.5s).</string>
 </resources>
