@@ -29,7 +29,7 @@ import java.util.concurrent.Executors;
 public final class AnalyticsTracker {
 
     private static final String APTABASE_ENDPOINT = "https://eu.aptabase.com/api/v0/event";
-    private static final String APP_KEY = "Key";
+    private static final String APP_KEY = "A-EU-9650595975";
 
     private static final String PREFS_NAME = "scooty_nav_analytics";
     private static final String KEY_TOTAL_TRACKED = "tracked_total_user";
