@@ -69,11 +69,10 @@ public final class FakePlayer {
             positionMs += TICK_MS;
             if (positionMs >= current().durationSec * 1000) {
                 if (index == 0) {
-                    // Loop track 0 so it never switches to "Second Fake Song" after 3:05
                     positionMs = 0;
                     fireState();
                 } else {
-                    changeTrack(index + 1);          // auto-advance
+                    changeTrack(index + 1);
                 }
             } else {
                 for (Listener l : listeners) l.onProgress();
@@ -137,12 +136,10 @@ public final class FakePlayer {
                     .apply();
         }
 
-        // Update the underlying track title for the new mode
         if (hasActiveNav) {
             applyFormattedNavigationTitle(false);
         }
 
-        // Temporarily show the mode name for 1.5 seconds, then revert to regular direction
         showingModeBanner = true;
         handler.removeCallbacks(hideModeBannerRunnable);
         handler.postDelayed(hideModeBannerRunnable, MODE_BANNER_DURATION_MS);
@@ -163,7 +160,6 @@ public final class FakePlayer {
     public boolean isPlaying() { return playing; }
     public int getPositionMs() { return positionMs; }
 
-    /** Receives raw Google Maps notification fields and formats according to active mode. */
     public void onNavigationNotification(String rawTitle, String rawText, String rawBigText) {
         lastRawTitle = rawTitle == null ? "" : rawTitle;
         lastRawText = rawText == null ? "" : rawText;
@@ -172,7 +168,6 @@ public final class FakePlayer {
         applyFormattedNavigationTitle(true);
     }
 
-    /** Clears active navigation when Google Maps notification is dismissed. */
     public void clearNavigation() {
         hasActiveNav = false;
         lastRawTitle = "";
@@ -197,7 +192,6 @@ public final class FakePlayer {
         }
     }
 
-    /** Mode 1 (Smart Dash): Ather segment-display parser via NavParser. */
     private static String formatMode1(String title, String text, String bigText) {
         String effectiveText = (text != null && !text.isEmpty()) ? text : bigText;
         String cleanTitle = normalizeSpaces(title);
@@ -205,13 +199,6 @@ public final class FakePlayer {
         return NavParser.parse(cleanTitle, cleanText);
     }
 
-    /**
-     * Mode 2 (Clean Text):
-     * - Replace '.' with '-'
-     * - Strip special symbols (allow only letters, digits, '-', and space)
-     * - Collapse multiple spaces into a single space
-     * - Remove spaces before and after '-'
-     */
     private static String formatMode2(String title, String text, String bigText) {
         String effectiveText = (text != null && !text.isEmpty()) ? text : bigText;
         String combined;
@@ -225,13 +212,12 @@ public final class FakePlayer {
 
         String s = normalizeSpaces(combined);
         s = s.replace(".", "-");
-        s = s.replaceAll("[^a-zA-Z0-9\\- ]", "");
-        s = s.replaceAll("\\s+", " ").trim();
-        s = s.replaceAll("\\s*-\\s*", "-");
+        s = s.replaceAll("[^a-zA-Z0-9\- ]", "");
+        s = s.replaceAll("\s+", " ").trim();
+        s = s.replaceAll("\s*-\s*", "-");
         return s;
     }
 
-    /** Mode 3 (Exact Maps): Exact notification text from Google Maps without adding or removing anything. */
     private static String formatMode3(String title, String text, String bigText) {
         String effectiveText = (text != null && !text.isEmpty()) ? text : bigText;
         if (title == null || title.isEmpty()) {
@@ -248,7 +234,6 @@ public final class FakePlayer {
         return s.replace(' ', ' ').replace(' ', ' ');
     }
 
-    /** Replaces the default track title with live Google Maps navigation text. */
     public void updateTitle(String newTitle) {
         updateTitleInternal(newTitle, true);
     }
@@ -290,13 +275,11 @@ public final class FakePlayer {
         if (playing) pause(); else play();
     }
 
-    /** Next button cycles forward through Modes 1 -> 2 -> 3 -> 1. */
     public void next() {
         int nextMode = (mode % 3) + 1;
         setMode(appContext, nextMode);
     }
 
-    /** Previous button cycles backward through Modes 1 -> 3 -> 2 -> 1. */
     public void previous() {
         int prevMode = (mode == 1) ? 3 : (mode - 1);
         setMode(appContext, prevMode);
@@ -309,7 +292,7 @@ public final class FakePlayer {
 
     private void changeTrack(int newIndex) {
         int n = playlist.size();
-        index = ((newIndex % n) + n) % n;  // wrap around
+        index = ((newIndex % n) + n) % n;
         positionMs = 0;
         fireState();
     }

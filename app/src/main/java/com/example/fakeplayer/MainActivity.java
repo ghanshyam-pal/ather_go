@@ -66,11 +66,7 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
 
         btnPermNotifications.setOnClickListener(v -> {
             if (Build.VERSION.SDK_INT >= 33) {
-                if (shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
-                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_POST_NOTIFICATIONS);
-                } else {
-                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_POST_NOTIFICATIONS);
-                }
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_POST_NOTIFICATIONS);
             }
         });
 
@@ -85,12 +81,6 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
         });
 
         // Bridge Start / Stop + Next / Prev Mode controls
-        // playBtn.setOnClickListener(v -> {
-        //     p.toggle();
-        //     if (p.isPlaying()) {
-        //         startForegroundService(new Intent(this, PlayerService.class));
-        //     }
-        // });
         playBtn.setOnClickListener(v -> {
             p.toggle();
             if (p.isPlaying()) {
@@ -103,6 +93,11 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
 
         // Direct Google Maps launch button
         findViewById(R.id.btn_open_maps).setOnClickListener(v -> openGoogleMaps());
+
+        // Buy Me a Coffee donation buttons (Header pill + Bottom card button)
+        View.OnClickListener coffeeClick = v -> openCoffeeLink();
+        findViewById(R.id.btn_coffee_header).setOnClickListener(coffeeClick);
+        findViewById(R.id.btn_buy_coffee).setOnClickListener(coffeeClick);
 
         // Direct Mode cards
         mode1Card.setOnClickListener(v -> p.setMode(this, FakePlayer.MODE_1_SMART));
@@ -163,13 +158,13 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
             playBtn.setText("Stop Bridge");
             playBtn.setBackgroundResource(R.drawable.bg_btn_stop);
             statusBadge.setText("LIVE");
-            statusBadge.setTextColor(0xFF34D399);
+            statusBadge.setTextColor(0xFF15803D);
             statusBadge.setBackgroundResource(R.drawable.bg_badge_active);
         } else {
             playBtn.setText("Start Bridge");
             playBtn.setBackgroundResource(R.drawable.bg_btn_primary);
             statusBadge.setText("STOPPED");
-            statusBadge.setTextColor(0xFFCBD5E1);
+            statusBadge.setTextColor(0xFF475569);
             statusBadge.setBackgroundResource(R.drawable.bg_badge_idle);
         }
 
@@ -178,7 +173,7 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
 
     @Override
     public void onProgress() {
-        // Seek bar removed from home UI.
+        // Seek bar intentionally removed for clean dashboard UI.
     }
 
     private void updateModeCards() {
@@ -192,8 +187,8 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
 
     private static void styleModeCard(LinearLayout card, TextView labelView, String baseLabel, boolean active) {
         card.setBackgroundResource(active ? R.drawable.bg_mode_active : R.drawable.bg_mode_inactive);
-        labelView.setText(active ? baseLabel + "  ✓" : baseLabel);
-        labelView.setTextColor(active ? 0xFF34D399 : 0xFFF8FAFC);
+        labelView.setText((active ? "●  " : "○  ") + baseLabel);
+        labelView.setTextColor(active ? 0xFF1565C0 : 0xFF1E293B);
     }
 
     private void refreshPermissionButtons() {
@@ -243,6 +238,16 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
             } catch (Exception e) {
                 Toast.makeText(this, "Google Maps is not installed", Toast.LENGTH_SHORT).show();
             }
+        }
+    }
+
+    private void openCoffeeLink() {
+        AnalyticsTracker.trackEvent(this, "coffee_clicked");
+        String url = getString(R.string.coffee_url);
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            Toast.makeText(this, "Unable to open donation link", Toast.LENGTH_SHORT).show();
         }
     }
 }

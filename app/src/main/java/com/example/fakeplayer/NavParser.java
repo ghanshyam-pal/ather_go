@@ -235,25 +235,21 @@ public class NavParser {
     private static String extractRoundaboutExit(String text) {
         if (text == null || text.isEmpty()) return null;
 
-        // 1. Check numeric ordinal: "1st exit", "2nd exit", "3rd exit", "4th exit", "5th exit", "1 exit", etc.
         Matcher m1 = Pattern.compile("\\b(\\d+)(?:st|nd|rd|th)?\\s+exit\\b", Pattern.CASE_INSENSITIVE).matcher(text);
         if (m1.find()) {
             return m1.group(1);
         }
 
-        // 2. Check "take the 1st", "take the 2nd", "take the 3rd", etc.
         Matcher m2 = Pattern.compile("\\btake\\s+the\\s+(\\d+)(?:st|nd|rd|th)?\\b", Pattern.CASE_INSENSITIVE).matcher(text);
         if (m2.find()) {
             return m2.group(1);
         }
 
-        // 3. Check "exit 1", "exit no. 2", "exit #3"
         Matcher m3 = Pattern.compile("\\bexit\\s+(?:no\\.?\\s+|#\\s*)?(\\d+)\\b", Pattern.CASE_INSENSITIVE).matcher(text);
         if (m3.find()) {
             return m3.group(1);
         }
 
-        // 4. Word numbers: "first exit", "second exit", "third exit", "fourth exit", "fifth exit", etc.
         if (text.contains("first exit")  || text.contains("1st exit") || text.contains("pehla exit")  || text.contains("take the first"))  return "1";
         if (text.contains("second exit") || text.contains("2nd exit") || text.contains("doosra exit") || text.contains("take the second")) return "2";
         if (text.contains("third exit")  || text.contains("3rd exit") || text.contains("teesra exit") || text.contains("take the third"))  return "3";
@@ -271,12 +267,9 @@ public class NavParser {
             String unit = m.group(2).toLowerCase();
 
             if (unit.equals("km")) {
-                // Replace dot with hyphen: 1.2 -> 1-2
                 value = value.replace(".", "-");
                 return value + "KM";
             } else {
-                // Meters: just number + M
-                // Remove decimal if present
                 if (value.contains(".")) {
                     value = value.substring(0, value.indexOf("."));
                 }
@@ -305,7 +298,6 @@ public class NavParser {
 
     public static String extractEtaTime(String text) {
         if (text == null) return "";
-        // Match 12-hour or 24-hour time e.g. 6:45 PM, 18:45
         Pattern p = Pattern.compile("\\b(\\d{1,2}:\\d{2})\\s*([ap]m)?\\b", Pattern.CASE_INSENSITIVE);
         Matcher m = p.matcher(text);
         if (m.find()) {
@@ -347,19 +339,16 @@ public class NavParser {
         if (text == null) return "";
         String lower = text.toLowerCase();
 
-        // 1. Min slower or delay
         Pattern p = Pattern.compile("(\\d+)\\s*(?:min|mins|m)?\\s*(?:slower|delay)", Pattern.CASE_INSENSITIVE);
         Matcher m = p.matcher(text);
         if (m.find()) {
             return sanitize("JAM +" + m.group(1) + "MIN");
         }
 
-        // 2. Accident (max 11 chars)
         if (lower.contains("accident")) {
             return "ACCIDNT-AHD";
         }
 
-        // 3. Heavy / Slow Traffic (max 11 chars)
         if (lower.contains("heavy traffic") || lower.contains("congestion")) {
             return "HEAVY-JAM";
         }
@@ -384,9 +373,6 @@ public class NavParser {
         return "";
     }
 
-    /**
-     * Sanitize string to only allowed characters: A-Z, 0-9, hyphen, space
-     */
     public static String sanitize(String input) {
         if (input == null) return "";
         return input.toUpperCase().replaceAll("[^A-Z0-9\\- ]", "").trim();
