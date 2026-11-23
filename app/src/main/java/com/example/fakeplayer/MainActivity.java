@@ -241,13 +241,35 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
         }
     }
 
+    // private void openCoffeeLink() {
+    //     AnalyticsTracker.trackEvent(this, "coffee_clicked");
+    //     String url = getString(R.string.coffee_url);
+    //     try {
+    //         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+    //     } catch (Exception e) {
+    //         Toast.makeText(this, "Unable to open donation link", Toast.LENGTH_SHORT).show();
+    //     }
+    // }
+
     private void openCoffeeLink() {
         AnalyticsTracker.trackEvent(this, "coffee_clicked");
-        String url = getString(R.string.coffee_url);
+
+        Uri upiUri = new Uri.Builder()
+                .scheme("upi")
+                .authority("pay")
+                .appendQueryParameter("pa", getString(R.string.upi_id))
+                .appendQueryParameter("pn", getString(R.string.upi_name))
+                .appendQueryParameter("tn", "Buy a Coffee - Ather Go")
+                .appendQueryParameter("cu", "INR")
+                .build();
+
+        Intent upiIntent = new Intent(Intent.ACTION_VIEW, upiUri);
+        Intent chooser = Intent.createChooser(upiIntent, "Donate via UPI");
+
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            startActivity(chooser);
         } catch (Exception e) {
-            Toast.makeText(this, "Unable to open donation link", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "No UPI app found on this device", Toast.LENGTH_SHORT).show();
         }
     }
 }

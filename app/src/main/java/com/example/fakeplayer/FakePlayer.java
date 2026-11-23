@@ -212,9 +212,9 @@ public final class FakePlayer {
 
         String s = normalizeSpaces(combined);
         s = s.replace(".", "-");
-        s = s.replaceAll("[^a-zA-Z0-9\- ]", "");
-        s = s.replaceAll("\s+", " ").trim();
-        s = s.replaceAll("\s*-\s*", "-");
+        s = s.replaceAll("[^a-zA-Z0-9\\- ]", "");
+        s = s.replaceAll("\\s+", " ").trim();
+        s = s.replaceAll("\\s*-\\s*", "-");
         return s;
     }
 
