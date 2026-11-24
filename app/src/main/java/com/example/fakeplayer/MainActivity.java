@@ -24,10 +24,18 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
     private static final String MAPS_PACKAGE = "com.google.android.apps.maps";
     private static final String MAPS_LITE_PACKAGE = "com.google.android.apps.mapslite";
 
-    private TextView title, artist, album, statusBadge, activeModeLabel, bannerHint;
-    private TextView mode1Title, mode2Title, mode3Title;
-    private Button playBtn, btnPermListener, btnPermNotifications, btnPermBattery;
-    private LinearLayout permissionsCard, mode1Card, mode2Card, mode3Card;
+    private static final int COLOR_ACTIVE = 0xFF3B82F6;
+    private static final int COLOR_INACTIVE = 0xFF334155;
+    private static final int COLOR_DONE = 0xFF22C55E;
+
+    private TextView title, artist, album, activeModeLabel, bannerHint;
+    private TextView heroIcon, heroTitle, heroSubtitle;
+    private TextView stepListener, stepNotif, stepBattery;
+    private TextView modeDot1, modeDot2, modeDot3;
+    private Button playBtn;
+    private LinearLayout setupRow, instructionsCard;
+
+    private boolean allGranted = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -40,37 +48,38 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
         title = findViewById(R.id.title);
         artist = findViewById(R.id.artist);
         album = findViewById(R.id.album);
-        statusBadge = findViewById(R.id.status_badge);
         activeModeLabel = findViewById(R.id.active_mode_label);
         bannerHint = findViewById(R.id.banner_hint);
+
+        heroIcon = findViewById(R.id.hero_icon);
+        heroTitle = findViewById(R.id.hero_title);
+        heroSubtitle = findViewById(R.id.hero_subtitle);
+
+        setupRow = findViewById(R.id.setup_row);
+        stepListener = findViewById(R.id.step_listener);
+        stepNotif = findViewById(R.id.step_notif);
+        stepBattery = findViewById(R.id.step_battery);
+
+        modeDot1 = findViewById(R.id.mode_dot1);
+        modeDot2 = findViewById(R.id.mode_dot2);
+        modeDot3 = findViewById(R.id.mode_dot3);
+
+        instructionsCard = findViewById(R.id.instructions_card);
         playBtn = findViewById(R.id.play);
-
-        permissionsCard = findViewById(R.id.permissions_card);
-        btnPermListener = findViewById(R.id.btn_perm_listener);
-        btnPermNotifications = findViewById(R.id.btn_perm_notifications);
-        btnPermBattery = findViewById(R.id.btn_perm_battery);
-
-        mode1Card = findViewById(R.id.mode1);
-        mode2Card = findViewById(R.id.mode2);
-        mode3Card = findViewById(R.id.mode3);
-        mode1Title = findViewById(R.id.mode1_title);
-        mode2Title = findViewById(R.id.mode2_title);
-        mode3Title = findViewById(R.id.mode3_title);
 
         final FakePlayer p = FakePlayer.get();
 
-        // Permission action buttons
-        btnPermListener.setOnClickListener(v -> {
-            startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-        });
+        // Setup tiles: each one opens the matching permission screen
+        stepListener.setOnClickListener(v ->
+                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
 
-        btnPermNotifications.setOnClickListener(v -> {
+        stepNotif.setOnClickListener(v -> {
             if (Build.VERSION.SDK_INT >= 33) {
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_POST_NOTIFICATIONS);
             }
         });
 
-        btnPermBattery.setOnClickListener(v -> {
+        stepBattery.setOnClickListener(v -> {
             try {
                 Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
                 intent.setData(Uri.parse("package:" + getPackageName()));
@@ -80,7 +89,7 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
             }
         });
 
-        // Bridge Start / Stop + Next / Prev Mode controls
+        // Main action: start / stop the bridge
         playBtn.setOnClickListener(v -> {
             p.toggle();
             if (p.isPlaying()) {
@@ -88,24 +97,24 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
                 startForegroundService(new Intent(this, PlayerService.class));
             }
         });
+
+        // Mode switching (the only way to change mode)
         findViewById(R.id.next).setOnClickListener(v -> p.next());
         findViewById(R.id.prev).setOnClickListener(v -> p.previous());
 
-        // Direct Google Maps launch button
+        // Secondary action
         findViewById(R.id.btn_open_maps).setOnClickListener(v -> openGoogleMaps());
 
-        // Buy Me a Coffee donation buttons (Header pill + Bottom card button)
-        View.OnClickListener coffeeClick = v -> openCoffeeLink();
-        findViewById(R.id.btn_coffee_header).setOnClickListener(coffeeClick);
-        findViewById(R.id.btn_buy_coffee).setOnClickListener(coffeeClick);
-
-        // Direct Mode cards
-        mode1Card.setOnClickListener(v -> p.setMode(this, FakePlayer.MODE_1_SMART));
-        mode2Card.setOnClickListener(v -> p.setMode(this, FakePlayer.MODE_2_CLEAN));
-        mode3Card.setOnClickListener(v -> p.setMode(this, FakePlayer.MODE_3_EXACT));
+        // Header: help toggle and donation
+        findViewById(R.id.help_btn).setOnClickListener(v -> {
+            boolean showing = instructionsCard.getVisibility() == View.VISIBLE;
+            instructionsCard.setVisibility(showing ? View.GONE : View.VISIBLE);
+        });
+        findViewById(R.id.btn_coffee_header).setOnClickListener(v -> openCoffeeLink());
 
         refreshPermissionButtons();
-        updateModeCards();
+        updateMode();
+        updateHero();
     }
 
     @Override
@@ -146,7 +155,6 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
     public void onStateChanged() {
         FakePlayer p = FakePlayer.get();
         FakeTrack t = p.current();
-        boolean playing = p.isPlaying();
 
         title.setText(t.title);
         artist.setText(t.artist);
@@ -154,21 +162,8 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
 
         bannerHint.setVisibility(p.isShowingModeBanner() ? View.VISIBLE : View.GONE);
 
-        if (playing) {
-            playBtn.setText("Stop Bridge");
-            playBtn.setBackgroundResource(R.drawable.bg_btn_stop);
-            statusBadge.setText("LIVE");
-            statusBadge.setTextColor(0xFF15803D);
-            statusBadge.setBackgroundResource(R.drawable.bg_badge_active);
-        } else {
-            playBtn.setText("Start Bridge");
-            playBtn.setBackgroundResource(R.drawable.bg_btn_primary);
-            statusBadge.setText("STOPPED");
-            statusBadge.setTextColor(0xFF475569);
-            statusBadge.setBackgroundResource(R.drawable.bg_badge_idle);
-        }
-
-        updateModeCards();
+        updateMode();
+        updateHero();
     }
 
     @Override
@@ -176,33 +171,75 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
         // Seek bar intentionally removed for clean dashboard UI.
     }
 
-    private void updateModeCards() {
+    /** Big status at the top: tells the rider what state they are in and what to do next. */
+    private void updateHero() {
+        boolean playing = FakePlayer.get().isPlaying();
+
+        if (playing) {
+            heroIcon.setText("📡");
+            heroTitle.setText("Live");
+            heroSubtitle.setText("Follow Google Maps");
+            playBtn.setText("Stop");
+            playBtn.setBackgroundResource(R.drawable.bg_btn_stop);
+        } else if (!allGranted) {
+            heroIcon.setText("🛠");
+            heroTitle.setText("Setup");
+            heroSubtitle.setText("Tap the icons below");
+            playBtn.setText("Start");
+            playBtn.setBackgroundResource(R.drawable.bg_btn_primary);
+        } else {
+            heroIcon.setText("🛵");
+            heroTitle.setText("Ready");
+            heroSubtitle.setText("Start, then open Maps");
+            playBtn.setText("Start");
+            playBtn.setBackgroundResource(R.drawable.bg_btn_primary);
+        }
+    }
+
+    /** Short mode name plus three dots showing which mode is active. */
+    private void updateMode() {
         int currentMode = FakePlayer.get().getMode();
-        activeModeLabel.setText(FakePlayer.getModeDisplayName(currentMode));
 
-        styleModeCard(mode1Card, mode1Title, "Mode 1: Smart Dash", currentMode == FakePlayer.MODE_1_SMART);
-        styleModeCard(mode2Card, mode2Title, "Mode 2: Clean Text", currentMode == FakePlayer.MODE_2_CLEAN);
-        styleModeCard(mode3Card, mode3Title, "Mode 3: Exact Maps", currentMode == FakePlayer.MODE_3_EXACT);
+        activeModeLabel.setText(shortModeName(currentMode));
+
+        modeDot1.setTextColor(currentMode == FakePlayer.MODE_1_SMART ? COLOR_ACTIVE : COLOR_INACTIVE);
+        modeDot2.setTextColor(currentMode == FakePlayer.MODE_2_CLEAN ? COLOR_ACTIVE : COLOR_INACTIVE);
+        modeDot3.setTextColor(currentMode == FakePlayer.MODE_3_EXACT ? COLOR_ACTIVE : COLOR_INACTIVE);
     }
 
-    private static void styleModeCard(LinearLayout card, TextView labelView, String baseLabel, boolean active) {
-        card.setBackgroundResource(active ? R.drawable.bg_mode_active : R.drawable.bg_mode_inactive);
-        labelView.setText((active ? "●  " : "○  ") + baseLabel);
-        labelView.setTextColor(active ? 0xFF1565C0 : 0xFF1E293B);
+    private String shortModeName(int mode) {
+        if (mode == FakePlayer.MODE_1_SMART) return "Smart";
+        if (mode == FakePlayer.MODE_2_CLEAN) return "Clean";
+        if (mode == FakePlayer.MODE_3_EXACT) return "Exact";
+        return FakePlayer.getModeDisplayName(mode);
     }
 
+    /** Shows each setup tile as a check mark once granted, and hides the row when all are done. */
     private void refreshPermissionButtons() {
         boolean hasListener = isNotificationListenerEnabled();
         boolean hasPostNotif = Build.VERSION.SDK_INT < 33
                 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
         boolean hasBattery = isIgnoringBatteryOptimizations();
 
-        btnPermListener.setVisibility(hasListener ? View.GONE : View.VISIBLE);
-        btnPermNotifications.setVisibility(hasPostNotif ? View.GONE : View.VISIBLE);
-        btnPermBattery.setVisibility(hasBattery ? View.GONE : View.VISIBLE);
+        markStep(stepListener, hasListener);
+        markStep(stepNotif, hasPostNotif);
+        markStep(stepBattery, hasBattery);
 
-        boolean allGranted = hasListener && hasPostNotif && hasBattery;
-        permissionsCard.setVisibility(allGranted ? View.GONE : View.VISIBLE);
+        allGranted = hasListener && hasPostNotif && hasBattery;
+        setupRow.setVisibility(allGranted ? View.GONE : View.VISIBLE);
+        updateHero();
+    }
+
+    private void markStep(TextView tile, boolean done) {
+        if (done) {
+            tile.setText("✓");
+            tile.setTextColor(COLOR_DONE);
+            tile.setTextSize(26);
+            tile.setClickable(false);
+        } else {
+            tile.setTextColor(0xFFFFFFFF);
+            tile.setClickable(true);
+        }
     }
 
     private boolean isNotificationListenerEnabled() {
@@ -240,16 +277,6 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
             }
         }
     }
-
-    // private void openCoffeeLink() {
-    //     AnalyticsTracker.trackEvent(this, "coffee_clicked");
-    //     String url = getString(R.string.coffee_url);
-    //     try {
-    //         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-    //     } catch (Exception e) {
-    //         Toast.makeText(this, "Unable to open donation link", Toast.LENGTH_SHORT).show();
-    //     }
-    // }
 
     private void openCoffeeLink() {
         AnalyticsTracker.trackEvent(this, "coffee_clicked");
