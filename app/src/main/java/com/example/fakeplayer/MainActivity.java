@@ -2,6 +2,7 @@ package com.example.fakeplayer;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -110,7 +111,7 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
             boolean showing = instructionsCard.getVisibility() == View.VISIBLE;
             instructionsCard.setVisibility(showing ? View.GONE : View.VISIBLE);
         });
-        findViewById(R.id.btn_coffee_header).setOnClickListener(v -> openCoffeeLink());
+        findViewById(R.id.btn_coffee_header).setOnClickListener(v -> showSupportDialog());
 
         refreshPermissionButtons();
         updateMode();
@@ -287,6 +288,42 @@ public class MainActivity extends Activity implements FakePlayer.Listener {
                 .appendQueryParameter("pa", getString(R.string.upi_id))
                 .appendQueryParameter("pn", getString(R.string.upi_name))
                 .appendQueryParameter("tn", "Buy a Coffee - Ather Go")
+                .appendQueryParameter("cu", "INR")
+                .build();
+
+        Intent upiIntent = new Intent(Intent.ACTION_VIEW, upiUri);
+        Intent chooser = Intent.createChooser(upiIntent, "Donate via UPI");
+
+        try {
+            startActivity(chooser);
+        } catch (Exception e) {
+            Toast.makeText(this, "No UPI app found on this device", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+        /** Shows a short support message. Only opens a UPI app when the rider taps Donate. */
+    private void showSupportDialog() {
+        AnalyticsTracker.trackEvent(this, "support_viewed");
+
+        new AlertDialog.Builder(this)
+                .setTitle("Support Ather Go ☕")
+                .setMessage("Ather Go is free to use. If it makes your rides easier, "
+                        + "you can support us with a small donation.")
+                .setPositiveButton("Donate", (dialog, which) -> openUpiPayment())
+                .setNegativeButton("Not now", null)
+                .show();
+    }
+
+    /** Opens the UPI app chooser with the donation details filled in. */
+    private void openUpiPayment() {
+        AnalyticsTracker.trackEvent(this, "coffee_clicked");
+
+        Uri upiUri = new Uri.Builder()
+                .scheme("upi")
+                .authority("pay")
+                .appendQueryParameter("pa", getString(R.string.upi_id))
+                .appendQueryParameter("pn", getString(R.string.upi_name))
+                .appendQueryParameter("tn", "Buy a Coffee - Ride Glance")
                 .appendQueryParameter("cu", "INR")
                 .build();
 
